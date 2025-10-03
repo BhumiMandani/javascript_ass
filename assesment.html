@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Task Manager</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 1rem;
+      margin: 0;
+      background: #f4f4f4;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: auto;
+      background: #fff;
+      padding: 1rem;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+
+    form {
+      display: grid;
+      gap: 1rem;
+    }
+
+    input, textarea, select, button {
+      padding: 0.5rem;
+      font-size: 1rem;
+      width: 100%;
+    }
+
+    .task-list {
+      margin-top: 2rem;
+    }
+
+    .task-item {
+      border: 1px solid #ccc;
+      padding: 1rem;
+      margin-bottom: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .task-details {
+      flex: 1;
+    }
+
+    .task-actions button {
+      margin-left: 0.5rem;
+    }
+
+    .message {
+      padding: 1rem;
+      margin-bottom: 1rem;
+      display: none;
+    }
+
+    .message.success { background: #d4edda; color: #155724; }
+    .message.error { background: #f8d7da; color: #721c24; }
+
+    @media (max-width: 600px) {
+      .task-item {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .task-actions {
+        margin-top: 0.5rem;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Create a Task</h1>
+
+  <div id="form-message" class="message"></div>
+
+  <form id="taskForm">
+    <input type="text" name="title" placeholder="Task Title (min 10 chars)" required>
+    <textarea name="description" placeholder="Description" required></textarea>
+    <input type="date" name="dueDate" required>
+    <select name="priority" required>
+      <option value="">Select Priority</option>
+      <option>High</option>
+      <option>Medium</option>
+      <option>Low</option>
+    </select>
+    <select name="status" required>
+      <option value="">Select Status</option>
+      <option>To Do</option>
+      <option>In Progress</option>
+      <option>Done</option>
+    </select>
+    <button type="submit">Add Task</button>
+  </form>
+
+  <div class="task-list" id="taskList"></div>
+</div>
+
+<script>
+  class CustomerFormHandler {
+    constructor() {
+      this.form = document.getElementById('taskForm');
+      this.taskList = document.getElementById('taskList');
+      this.messageBox = document.getElementById('form-message');
+      this.tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+
+      this.renderTasks();
+      this.attachEvents();
+    }
+
+    attachEvents() {
+      this.form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (this.validateForm()) {
+          const data = this.getFormData();
+          this.tasks.push(data);
+          this.saveToLocalStorage();
+          this.clearForm();
+          this.showMessage('Task added successfully!', 'success');
+          this.renderTasks();
+        }
+      });
+
+      this.form.addEventListener('input', (e) => this.realTimeValidate(e));
+      this.taskList.addEventListener('click', (e) => this.handleTaskActions(e));
+    }
+
+    realTimeValidate(e) {
+      if (e.target.name === 'title' && e.target.value.length < 10) {
+        e.target.style.borderColor = 'red';
+      } else {
+        e.target.style.borderColor = '';
+      }
+    }
+
+    validateForm() {
+      const { title, description, dueDate, priority, status } = this.form;
+      if (title.value.trim().length < 10) {
+        this.showMessage("Title must be at least 10 characters", 'error');
+        return false;
+      }
+      if (!description.value || !dueDate.value || !priority.value || !status.value) {
+        this.showMessage("All fields are required", 'error');
+        return false;
+      }
+      return true;
+    }
+
+    getFormData() {
+      const data = {};
+      new FormData(this.form).forEach((val, key) => data[key] = val);
+      data.id = Date.now();
+      return data;
+    }
+
+    saveToLocalStorage() {
+      localStorage.setItem('tasks', JSON.stringify(this.tasks));
+    }
+
+    clearForm() {
+      this.form.reset();
+    }
+
+    showMessage(msg, type) {
+      this.messageBox.textContent = msg;
+      this.messageBox.className = `message ${type}`;
+      this.messageBox.style.display = 'block';
+      setTimeout(() => this.messageBox.style.display = 'none', 3000);
+    }
+
+    renderTasks() {
+      this.taskList.innerHTML = '';
+      this.tasks.forEach(task => {
+        const div = document.createElement('div');
+        div.className = 'task-item';
+        div.dataset.id = task.id;
+        div.innerHTML = `
+          <div class="task-details">
+            <strong>${task.title}</strong> <br>
+            ${task.description} <br>
+            Due: ${task.dueDate} | Priority: ${task.priority} | Status: ${task.status}
+          </div>
+          <div class="task-actions">
+            <button data-action="edit">Edit</button>
+            <button data-action="delete">Delete</button>
+          </div>
+        `;
+        this.taskList.appendChild(div);
+      });
+    }
+
+    handleTaskActions(e) {
+      const action = e.target.dataset.action;
+      const id = e.target.closest('.task-item')?.dataset.id;
+
+      if (action === 'delete') {
+        this.tasks = this.tasks.filter(t => t.id != id);
+        this.saveToLocalStorage();
+        this.renderTasks();
+        this.showMessage("Task deleted", 'success');
+      } else if (action === 'edit') {
+        const task = this.tasks.find(t => t.id == id);
+        if (task) {
+          Object.keys(task).forEach(key => {
+            if (this.form.elements[key]) {
+              this.form.elements[key].value = task[key];
+            }
+          });
+          this.tasks = this.tasks.filter(t => t.id != id); // remove old version
+          this.saveToLocalStorage();
+          this.renderTasks();
+          this.showMessage("Edit the task and resubmit", 'info');
+        }
+      }
+    }
+  }
+
+  new CustomerFormHandler();
+</script>
+</body>
+</html>
